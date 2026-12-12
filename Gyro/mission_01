@@ -1,0 +1,37 @@
+from hub import port
+import motor_pair
+import motion_sensor
+import runloop
+
+# Pair motors
+motor_pair.pair(motor_pair.PAIR_1, port.A, port.B)
+
+# Reset gyro heading to 0
+motion_sensor.reset_yaw(0)
+
+async def drive_straight():
+    target_heading = 0
+    speed = 300
+
+    while True:
+        # Current gyro heading
+        heading = motion_sensor.tilt_angles()[0] / 10
+
+        # Calculate error
+        error = target_heading - heading
+
+        # Proportional correction
+        steering = int(error * 2)
+
+        # Limit steering value
+        steering = max(-100, min(100, steering))
+
+        motor_pair.move(
+            motor_pair.PAIR_1,
+            steering,
+            velocity=speed
+        )
+
+        await runloop.sleep_ms(10)
+
+runloop.run(drive_straight())

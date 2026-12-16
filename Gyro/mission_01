@@ -57,5 +57,65 @@ async def moveFront(rotations):
 
     motor_pair.stop(motor_pair.PAIR_1, stop=motor.BRAKE)
 
+async def moveBack(rotations):
+    target_degrees = int(abs(rotations) * 360)
 
+    motion_sensor.reset_yaw(0)
+    motor.reset_relative_position(port.A, 0)
+    await runloop.sleep_ms(30)
+
+    while abs(motor.relative_position(port.A)) < target_degrees:
+        yaw_error = motion_sensor.tilt_angles()[0]
+        correction = int(yaw_error * DRIVE_KP)
+
+        # Flip + and - signs below if reverse steering pulls off-line
+        left_speed = -DRIVE_SPEED - correction
+        right_speed = -DRIVE_SPEED + correction
+
+        motor_pair.move_tank(motor_pair.PAIR_1, left_speed, right_speed)
+        await runloop.sleep_ms(10)
+
+    motor_pair.stop(motor_pair.PAIR_1, stop=motor.BRAKE)
+
+
+async def turnLeft(degree):
+    # Convert target angle to decidegrees (1 degree = 10 decidegrees)
+    target_decidegrees = abs(int(degree)) * 10
+
+    motion_sensor.reset_yaw(0)
+    await runloop.sleep_ms(30)
+
+    while abs(motion_sensor.tilt_angles()[0]) < target_decidegrees:
+        current_yaw = abs(motion_sensor.tilt_angles()[0])
+        remaining = target_decidegrees - current_yaw
+
+        # Slow down smoothly near the target angle to reduce overshoot
+        speed = int(remaining * TURN_KP)
+        speed = max(TURN_MIN_SPEED, min(TURN_MAX_SPEED, speed))
+
+        # Left turn: left wheel backward, right wheel forward (flip signs if reversed on your robot)
+        motor_pair.move_tank(motor_pair.PAIR_1, -speed, speed)
+        await runloop.sleep_ms(10)
+
+    motor_pair.stop(motor_pair.PAIR_1, stop=motor.BRAKE)
+
+
+async def turnRight(degree):
+    target_decidegrees = abs(int(degree)) * 10
+
+    motion_sensor.reset_yaw(0)
+    await runloop.sleep_ms(30)
+
+    while abs(motion_sensor.tilt_angles()[0]) < target_decidegrees:
+        current_yaw = abs(motion_sensor.tilt_angles()[0])
+        remaining = target_decidegrees - current_yaw
+
+        speed = int(remaining * TURN_KP)
+        speed = max(TURN_MIN_SPEED, min(TURN_MAX_SPEED, speed))
+
+        # Right turn: left wheel forward, right wheel backward (flip signs if reversed on your robot)
+        motor_pair.move_tank(motor_pair.PAIR_1, speed, -speed)
+        await runloop.sleep_ms(10)
+
+    motor_pair.stop(motor_pair.PAIR_1, stop=motor.BRAKE)
 runloop.run(drive_straight())

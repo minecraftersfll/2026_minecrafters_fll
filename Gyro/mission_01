@@ -34,4 +34,28 @@ async def drive_straight():
 
         await runloop.sleep_ms(10)
 
+GYRO_SPEED = 500
+GYRO_KP = 0.5
+
+async def moveFront(rotations):
+    target_degrees = int(rotations * 360)
+
+    motion_sensor.reset_yaw(0)
+    motor.reset_relative_position(port.A, 0)
+    await runloop.sleep_ms(50)
+
+    while abs(motor.relative_position(port.A)) < target_degrees:
+        yaw_error = motion_sensor.tilt_angles()[0]
+        correction = int(yaw_error * GYRO_KP)
+
+        # Flip + and - signs below if port.A is on the opposite side or steers away from target
+        left_speed = GYRO_SPEED + correction
+        right_speed = GYRO_SPEED - correction
+
+        motor_pair.move_tank(motor_pair.PAIR_1, left_speed, right_speed)
+        await runloop.sleep_ms(10)
+
+    motor_pair.stop(motor_pair.PAIR_1, stop=motor.BRAKE)
+
+
 runloop.run(drive_straight())

@@ -1,0 +1,239 @@
+from hub import port
+import runloop
+import motor
+import motor_pair
+from hub import motion_sensor
+
+#C and D are the attachment motors and A and E are the wheel motors.
+
+motor_pair.pair(motor_pair.PAIR_1, port.A, port.E)
+
+GYRO_SPEED = 250
+GYRO_KP = 1.4
+TURN_KP=GYRO_KP
+TURN_MIN_SPEED=100
+TURN_MAX_SPEED=300
+DRIVE_KP=TURN_KP
+DRIVE_SPEED=GYRO_SPEED
+
+async def moveFront(rotations):
+    target_degrees = int(rotations * 360)
+
+    motion_sensor.reset_yaw(1)
+    motor.reset_relative_position(port.A, 0)
+    await runloop.sleep_ms(50)
+
+    while abs(motor.relative_position(port.A)) < target_degrees:
+        yaw_error = motion_sensor.tilt_angles()[0]
+        correction = int(yaw_error * GYRO_KP)
+
+        # Flip + and - signs below if port.A is on the opposite side or steers away from target
+        left_speed = GYRO_SPEED + correction
+        right_speed = GYRO_SPEED - correction
+
+        motor_pair.move_tank(motor_pair.PAIR_1, left_speed, right_speed)
+        await runloop.sleep_ms(10)
+
+    motor_pair.stop(motor_pair.PAIR_1, stop=motor.BRAKE)
+
+async def moveBack(rotations):
+    target_degrees = int(abs(rotations) * 360)
+
+
+    motion_sensor.reset_yaw(0)
+    motor.reset_relative_position(port.A, 0)
+    await runloop.sleep_ms(30)
+
+    while abs(motor.relative_position(port.A)) < target_degrees:
+        yaw_error = motion_sensor.tilt_angles()[0]
+        correction = int(yaw_error * DRIVE_KP)
+
+        # Flip + and - signs below if reverse steering pulls off-line
+        left_speed = -DRIVE_SPEED - correction
+        right_speed = -DRIVE_SPEED + correction
+
+        motor_pair.move_tank(motor_pair.PAIR_1, left_speed, right_speed)
+        await runloop.sleep_ms(10)
+
+    motor_pair.stop(motor_pair.PAIR_1, stop=motor.BRAKE)
+
+
+async def turnLeft(degree):
+    # Convert target angle to decidegrees (1 degree = 10 decidegrees)
+    target_decidegrees = abs(int(degree)) * 10
+
+
+    motion_sensor.reset_yaw(0)
+    await runloop.sleep_ms(30)
+
+    while abs(motion_sensor.tilt_angles()[0]) < target_decidegrees:
+        current_yaw = abs(motion_sensor.tilt_angles()[0])
+        remaining = target_decidegrees - current_yaw
+
+        # Slow down smoothly near the target angle to reduce overshoot
+        speed = int(remaining * TURN_KP)
+        speed = max(TURN_MIN_SPEED, min(TURN_MAX_SPEED, speed))
+
+        # Left turn: left wheel backward, right wheel forward (flip signs if reversed on your robot)
+        motor_pair.move_tank(motor_pair.PAIR_1, -speed, speed)
+        await runloop.sleep_ms(10)
+
+    motor_pair.stop(motor_pair.PAIR_1, stop=motor.BRAKE)
+
+
+async def turnRight(degree):
+    target_decidegrees = abs(int(degree)) * 10
+
+    motion_sensor.reset_yaw(0)
+    await runloop.sleep_ms(30)
+
+    while abs(motion_sensor.tilt_angles()[0]) < target_decidegrees:
+        current_yaw = abs(motion_sensor.tilt_angles()[0])
+        remaining = target_decidegrees - current_yaw
+
+        speed = int(remaining * TURN_KP)
+        speed = max(TURN_MIN_SPEED, min(TURN_MAX_SPEED, speed))
+
+        # Right turn: left wheel forward, right wheel backward (flip signs if reversed on your robot)
+        motor_pair.move_tank(motor_pair.PAIR_1, speed, -speed)
+        await runloop.sleep_ms(10)
+
+async def moveBack_old(rotations):
+    await motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, int(-rotations*360), 500, 500, acceleration=500)
+
+async def turnLeft_old(degree):
+    await motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, degree*2, -500, 800)
+
+async def turnRight_old(degree):
+    await motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, degree*2, 100, -800)
+
+async def moveFrontAttachment(rotations):
+    await motor.run_for_degrees(port.D, int(rotations*360), 1050, acceleration=10000)
+
+
+async def moveFrontAttachmentSlow(rotations):
+    await motor.run_for_degrees(port.D, int(rotations*360), 200, acceleration=200)
+
+async def moveBackAttachment(rotations):
+    await motor.run_for_degrees(port.C, int(rotations*360), 1050)
+
+async def moveAllAttachments(rotations):
+    motor.run_for_degrees(port.D, rotations*360, 1050)
+    await motor.run_for_degrees(port.C, rotations*360, 1050)
+
+async def moveFrontAndAttachmentTogether(drive_rotations, attachment_rotations):
+    motor.run_for_degrees(port.D, int(attachment_rotations * 360), 200)
+    await moveFrontSlow(drive_rotations)
+
+async def moveBackAndAttachmentTogether(drive_rotations, rotations):
+    motor.run_for_degrees(port.D, int(rotations*360), 1050, acceleration=10000)
+    await moveBackFast(drive_rotations)
+
+async def turnLeftAndMoveAttachmentTogether(drive_rotations, rotations):
+    motor.run_for_degrees(port.D, int(rotations*360), 1050, acceleration=10000)
+    await turnLeftSlow(drive_rotations)
+
+async def moveFrontSlow(rotations):
+    await motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, int(rotations*360), 100, 100, acceleration=100)
+
+async def moveBackFast(rotations):
+    await motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, int(-rotations*360), 1500, 1500, acceleration=1500)
+
+async def moveBackSlow(rotations):
+    await motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, int(-rotations*360), 100, 100, acceleration=100)
+
+
+async def turnLeftSlow(degree):
+    await motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, degree*2, -500, 100, acceleration=100)
+
+async def turnLeftFast(degree):
+    await motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, degree*2, -500, 2000)
+
+async def moveFrontFAST(rotations):
+    await motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, int(rotations*360), 2000, 1750, acceleration=1000)
+
+'working mission code'
+async def mission12_1():
+    await turnRight(110)
+    await moveFrontAttachment(-0.8)
+    await moveFront(0.2)
+    await moveFrontAttachment(0.3)
+
+async def mission12_2():
+    await moveFront(0.1)
+    await moveBack(1.2)
+    await moveBackAttachment(0.1)
+    await moveFrontSlow(0.8)
+    await turnRight(10)
+    await moveBackAttachment(-0.3)
+    await turnLeft(10)
+    await moveFront(0.3)
+    await moveBackAttachment(0.7)
+
+
+async def mission7_1():
+    await moveFront(2.6)
+    #await turnRight(30)
+    #await moveFront(0.2)
+    #await turnLeft(30)
+    #await moveBack(0.3)
+    #await moveFront(0.1)
+
+async def mission11():
+    await moveBack(0.9)
+    await moveFrontAttachment(0.4)
+    await turnLeft(130)
+    await moveBack(0.3)
+    await moveFront(0.3)
+
+async def mission6():
+    await turnLeft(25)
+    await moveFront(0.4)
+    await turnLeft(80)
+    await moveBackSlow(0.6)
+
+
+
+async def mission2():
+    #await moveFront(0.4)
+    await turnRight(52)
+    await moveFrontFAST(1)
+    await moveFrontAttachment(-0.7)
+    await moveFront(0.35)
+    await moveFrontAttachment(0.40)
+    await moveBack_old(1.6)
+    await moveFrontAttachment(0.35)
+    #await moveFrontAttachment(0.35)
+    #await turnLeft(45)
+
+async def mission_3():
+    await moveBack(0.05)
+    await moveFront(1.4)
+    await moveBack_old(1.0)
+
+async def mission5_1():
+    await moveFront(1.45)
+    await moveFrontAttachment(-0.7)
+    await moveFront(1)
+    #await turnRight(23)
+    await moveFrontAttachment(0.3)
+    
+    await moveBack_old(0.2)
+    await moveFrontAttachment(-0.3)
+    await moveFront(0.15)
+    await moveFrontAttachment(0.7)
+    "await moveFrontAttachment(-0.7)"     
+    
+
+async def main():
+    await moveBack(0.05)
+    #await mission_3()
+    #await mission2()
+    await mission5_1()
+    #await mission11()
+    #await moveFrontAttachment(-0.67)
+    #await mission6()
+    #await mission15()
+
+
+runloop.run(main())
